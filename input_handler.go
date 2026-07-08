@@ -3,7 +3,6 @@ package main
 import (
 	"flag"
 	"fmt"
-	"os"
 	"strconv"
 )
 
@@ -21,13 +20,6 @@ func ParseArgs() (*Input, error) {
 	if len(args) != 4 {
 		return nil, fmt.Errorf("expected 4 arguments\nUsage: go run . [path to file containing network map] [start station] [end station] [number of trains]")
 	}
-	// check file
-	path := args[0]
-	file, err := os.Open(path)
-	if err != nil {
-		return nil, fmt.Errorf("could not open network map")
-	}
-	defer file.Close()
 	// check num of trains
 	numTrains, err := strconv.Atoi(args[3])
 	if err != nil {
@@ -38,7 +30,7 @@ func ParseArgs() (*Input, error) {
 	}
 
 	return &Input{
-		NetworkMapPath: path,
+		NetworkMapPath: args[0],
 		StartStation:   args[1],
 		EndStation:     args[2],
 		NumTrains:      numTrains,

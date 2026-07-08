@@ -12,7 +12,7 @@ func main() {
 	}
 }
 
-func run() {
+func run() error {
 	// 1
 	input, err := ParseArgs()
 	if err != nil {
@@ -21,6 +21,12 @@ func run() {
 	// test
 	fmt.Printf("%+v\n", input)
 	// 2
+	lines, err := ParseFile(input.NetworkMapPath)
+	if err != nil {
+		return err
+	}
+	// test
+	fmt.Printf("%+v\n", lines)
 
 	return nil
 }
