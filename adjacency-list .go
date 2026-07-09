@@ -30,15 +30,15 @@ func createAdjacencyList(lines []string) (*NetworkGraph, error) {
 			continue
 		}
 
-		trimmedLine := strings.TrimSpace(line)
+		line := strings.TrimSpace(line)
 
-		if trimmedLine == "stations:" {
+		if line == "stations:" {
 			isStationsSection = true
 			isConnectionsSection = false
 			continue
 		}
 
-		if trimmedLine == "connections:" {
+		if line == "connections:" {
 			isStationsSection = false
 			isConnectionsSection = true
 			continue
@@ -65,7 +65,7 @@ func createAdjacencyList(lines []string) (*NetworkGraph, error) {
 			name := lineSplit[0]
 			err := ValidateStationName(name)
 			if err != nil {
-				return err
+				return nil, err
 			}
 
 			x, err := strconv.Atoi(lineSplit[1])
