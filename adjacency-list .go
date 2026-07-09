@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"unicode"
 )
 
 type Station struct {
@@ -53,6 +54,11 @@ func createAdjacencyList(lines []string) (*NetworkGraph, error) {
 			}
 
 			name := lineSplit[0]
+			err := ValidateStationName(name)
+			if err != nil {
+				return err
+			}
+
 			x, err := strconv.Atoi(lineSplit[1])
 			if err != nil {
 				return nil, fmt.Errorf("invalid x coordinate")
@@ -75,4 +81,13 @@ func createAdjacencyList(lines []string) (*NetworkGraph, error) {
 	}
 
 	return graph, nil
+}
+
+func ValidateStationName(name string) error {
+	for _, r := range name {
+		if !unicode.IsLower(r) && !unicode.IsDigit(r) && r != '_' {
+			return fmt.Errorf("invalid station name: %q", name)
+		}
+	}
+	return nil
 }
