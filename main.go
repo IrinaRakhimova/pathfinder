@@ -28,7 +28,7 @@ func run() error {
 	// test
 	fmt.Printf("%+v\n", lines)
 
-	stationsMap := createAdjacencyList(lines)
+	stationsMap, _ := createAdjacencyList(lines)
 
 	fmt.Printf("%+v\n", stationsMap)
 
