@@ -21,17 +21,26 @@ func createAdjacencyList(lines []string) (*NetworkGraph, error) {
 		Stations: make(map[string]*Station),
 	}
 	isStationsSection := false
+	isConnectionsSection := false
+
 	for _, line := range lines {
+
+		if line == "" {
+			continue
+		}
 
 		trimmedLine := strings.TrimSpace(line)
 
 		if trimmedLine == "stations:" {
 			isStationsSection = true
+			isConnectionsSection = false
 			continue
 		}
 
 		if trimmedLine == "connections:" {
 			isStationsSection = false
+			isConnectionsSection = true
+			continue
 		}
 
 		if isStationsSection == true {
@@ -57,15 +66,53 @@ func createAdjacencyList(lines []string) (*NetworkGraph, error) {
 			y, _ := strconv.Atoi(lineSplit[2])
 
 			station := &Station{
-				Name: name,
-				X:    x,
-				Y:    y,
+				Name:      name,
+				X:         x,
+				Y:         y,
+				Neighbors: make([]*Station, 0),
 			}
 
 			graph.Stations[station.Name] = station
-			fmt.Printf("Key: %s -> Value: %+v\n", name, *station)
 		}
 
+		if isConnectionsSection == true {
+			line = strings.ReplaceAll(line, " ", "")
+
+			station, neighbor, found := strings.Cut(line, "-")
+
+			if !found {
+				continue
+			}
+
+			stationName, existStation := graph.Stations[station]
+			neighborName, existNeighbor := graph.Stations[neighbor]
+
+			if !existStation || !existNeighbor {
+				return nil, fmt.Errorf("Error: Connection references a station that doesn't exist")
+			}
+
+			stationName.Neighbors = append(stationName.Neighbors, neighborName)
+			neighborName.Neighbors = append(neighborName.Neighbors, stationName)
+		}
+
+	}
+
+	//Prints the map to test
+	for name, station := range graph.Stations {
+		fmt.Printf("Station: %s (X: %d, Y: %d)\n", name, station.X, station.Y)
+		fmt.Print("  ↳ Connections: ")
+
+		if len(station.Neighbors) == 0 {
+			fmt.Println("None")
+			continue
+		}
+
+		var neighborNames []string
+		for _, neighbor := range station.Neighbors {
+			neighborNames = append(neighborNames, neighbor.Name)
+		}
+
+		fmt.Println(strings.Join(neighborNames, ", "))
 	}
 
 	return graph, nil
