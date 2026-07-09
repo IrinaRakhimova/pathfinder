@@ -53,8 +53,14 @@ func createAdjacencyList(lines []string) (*NetworkGraph, error) {
 			}
 
 			name := lineSplit[0]
-			x, _ := strconv.Atoi(lineSplit[1])
-			y, _ := strconv.Atoi(lineSplit[2])
+			x, err := strconv.Atoi(lineSplit[1])
+			if err != nil {
+				return nil, fmt.Errorf("invalid x coordinate")
+			}
+			y, err := strconv.Atoi(lineSplit[2])
+			if err != nil {
+				return nil, fmt.Errorf("invalid y coordinate")
+			}
 
 			station := &Station{
 				Name: name,
