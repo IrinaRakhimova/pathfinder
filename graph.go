@@ -1,4 +1,4 @@
-package algo
+package main
 
 // This graph holds our network topology using an Adjacency List.
 // The map key is the station name, and the value is a slice of its neighbors.
