@@ -45,13 +45,8 @@ func createAdjacencyList(lines []string) (*NetworkGraph, error) {
 		}
 
 		if isStationsSection == true {
-			if strings.Contains(line, "# ") {
-				cleanedLines, _, found := strings.Cut(line, "# ")
-				if !found {
-					continue
-				}
-
-				line = cleanedLines
+			if idx := strings.IndexByte(line, '#'); idx != -1 {
+				line = strings.TrimSpace(line[:idx])
 			}
 
 			line = strings.ReplaceAll(line, " ", "")
@@ -72,9 +67,15 @@ func createAdjacencyList(lines []string) (*NetworkGraph, error) {
 			if err != nil {
 				return nil, fmt.Errorf("invalid x coordinate")
 			}
+			if x <= 0 {
+				return nil, fmt.Errorf("x coordinate must be positive")
+			}
 			y, err := strconv.Atoi(lineSplit[2])
 			if err != nil {
 				return nil, fmt.Errorf("invalid y coordinate")
+			}
+			if y <= 0 {
+				return nil, fmt.Errorf("y coordinate must be positive")
 			}
 
 			station := &Station{
@@ -83,8 +84,12 @@ func createAdjacencyList(lines []string) (*NetworkGraph, error) {
 				Y:         y,
 				Neighbors: make([]*Station, 0),
 			}
-
+			// check before writing to map if key already exists
+			if _, exists := graph.Stations[name]; exists {
+				return nil, fmt.Errorf("duplicate station name: %q", name)
+			}
 			graph.Stations[station.Name] = station
+
 		}
 
 		if isConnectionsSection == true {
@@ -100,7 +105,11 @@ func createAdjacencyList(lines []string) (*NetworkGraph, error) {
 			neighborName, existNeighbor := graph.Stations[neighbor]
 
 			if !existStation || !existNeighbor {
-				return nil, fmt.Errorf("Error: Connection references a station that doesn't exist")
+				return nil, fmt.Errorf("connection references a station that doesn't exist")
+			}
+
+			if hasNeighbor(stationName, neighborName) {
+				return nil, fmt.Errorf("duplicate connection: %s-%s", station, neighbor)
 			}
 
 			stationName.Neighbors = append(stationName.Neighbors, neighborName)
@@ -137,4 +146,13 @@ func ValidateStationName(name string) error {
 		}
 	}
 	return nil
+}
+
+func hasNeighbor(station *Station, neighbor *Station) bool {
+	for _, n := range station.Neighbors {
+		if n == neighbor {
+			return true
+		}
+	}
+	return false
 }
