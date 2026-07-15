@@ -30,7 +30,7 @@ func createAdjacencyList(lines []string) (*NetworkGraph, error) {
 			continue
 		}
 
-		line := strings.TrimSpace(line)
+		line = strings.TrimSpace(line)
 
 		if line == "stations:" {
 			isStationsSection = true
