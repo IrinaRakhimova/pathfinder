@@ -1,97 +1,238 @@
 package main
 
-// This graph holds our network topology using an Adjacency List.
-// The map key is the station name, and the value is a slice of its neighbors.
-type Graph struct {
-	AdjacencyList map[string][]string
+import (
+	"fmt"
+	"strconv"
+	"strings"
+	"unicode"
+)
+
+type Station struct {
+	Name      string
+	X, Y      int
+	Neighbors []*Station
 }
 
-// This function NewGraph initializes and returns an empty Graph instance.
-func NewGraph() *Graph {
-	return &Graph{
-		AdjacencyList: make(map[string][]string),
+type NetworkGraph struct {
+	Stations map[string]*Station
+}
+
+func createAdjacencyList(lines []string) (*NetworkGraph, error) {
+	graph := &NetworkGraph{
+		Stations: make(map[string]*Station),
 	}
+	isStationsSection := false
+	isConnectionsSection := false
+
+	for _, line := range lines {
+
+		if line == "" {
+			continue
+		}
+
+		line = strings.TrimSpace(line)
+
+		if line == "stations:" {
+			isStationsSection = true
+			isConnectionsSection = false
+			continue
+		}
+
+		if line == "connections:" {
+			isStationsSection = false
+			isConnectionsSection = true
+			continue
+		}
+
+		if isStationsSection == true {
+			if idx := strings.IndexByte(line, '#'); idx != -1 {
+				line = strings.TrimSpace(line[:idx])
+			}
+
+			line = strings.ReplaceAll(line, " ", "")
+
+			lineSplit := strings.Split(line, ",")
+
+			if len(lineSplit) < 3 {
+				continue
+			}
+
+			name := lineSplit[0]
+			err := ValidateStationName(name)
+			if err != nil {
+				return nil, err
+			}
+
+			x, err := strconv.Atoi(lineSplit[1])
+			if err != nil {
+				return nil, fmt.Errorf("invalid x coordinate")
+			}
+			if x <= 0 {
+				return nil, fmt.Errorf("x coordinate must be positive")
+			}
+			y, err := strconv.Atoi(lineSplit[2])
+			if err != nil {
+				return nil, fmt.Errorf("invalid y coordinate")
+			}
+			if y <= 0 {
+				return nil, fmt.Errorf("y coordinate must be positive")
+			}
+
+			station := &Station{
+				Name:      name,
+				X:         x,
+				Y:         y,
+				Neighbors: make([]*Station, 0),
+			}
+			// check before writing to map if key already exists
+			if _, exists := graph.Stations[name]; exists {
+				return nil, fmt.Errorf("duplicate station name: %q", name)
+			}
+			graph.Stations[station.Name] = station
+
+		}
+
+		if isConnectionsSection == true {
+			line = strings.ReplaceAll(line, " ", "")
+
+			station, neighbor, found := strings.Cut(line, "-")
+
+			if !found {
+				continue
+			}
+
+			stationName, existStation := graph.Stations[station]
+			neighborName, existNeighbor := graph.Stations[neighbor]
+
+			if !existStation || !existNeighbor {
+				return nil, fmt.Errorf("connection references a station that doesn't exist")
+			}
+
+			if hasNeighbor(stationName, neighborName) {
+				return nil, fmt.Errorf("duplicate connection: %s-%s", station, neighbor)
+			}
+
+			stationName.Neighbors = append(stationName.Neighbors, neighborName)
+			neighborName.Neighbors = append(neighborName.Neighbors, stationName)
+		}
+
+	}
+
+	//Prints the map to test
+	for name, station := range graph.Stations {
+		fmt.Printf("Station: %s (X: %d, Y: %d)\n", name, station.X, station.Y)
+		fmt.Print("  ↳ Connections: ")
+
+		if len(station.Neighbors) == 0 {
+			fmt.Println("None")
+			continue
+		}
+
+		var neighborNames []string
+		for _, neighbor := range station.Neighbors {
+			neighborNames = append(neighborNames, neighbor.Name)
+		}
+
+		fmt.Println(strings.Join(neighborNames, ", "))
+	}
+
+	return graph, nil
 }
 
-// AddConnection adds two-way edge between two stations.
-// In this train network, tracks can be traversed in either direction.
-func (g *Graph) AddConnection(nodeA, nodeB string) {
-	g.AdjacencyList[nodeA] = append(g.AdjacencyList[nodeA], nodeB)
-	g.AdjacencyList[nodeB] = append(g.AdjacencyList[nodeB], nodeA)
+func ValidateStationName(name string) error {
+	for _, r := range name {
+		if !unicode.IsLower(r) && !unicode.IsDigit(r) && r != '_' {
+			return fmt.Errorf("invalid station name: %q", name)
+		}
+	}
+	return nil
 }
 
-// FindShortestPath executes a Breadth-First Search (BFS - Big F*cking Search) to find the shortest
-// available path from start to end. It bypasses any stations marked as blocked.
-func (g *Graph) FindShortestPath(start, end string, blockedStations map[string]bool) []string {
-	// Queue stores the paths we are currently exploring First In, First Out
+func hasNeighbor(station *Station, neighbor *Station) bool {
+	for _, n := range station.Neighbors {
+		if n == neighbor {
+			return true
+		}
+	}
+	return false
+}
+
+// Algorithm time bros
+
+// getEdgeKey creates a unique, directional-neutral identifier for a track.
+func getEdgeKey(nodeA, nodeB string) string {
+	if nodeA < nodeB {
+		return nodeA + "-" + nodeB
+	}
+	return nodeB + "-" + nodeA
+}
+
+// FindShortestPath executes a BFS using the NetworkGraph structure.
+func FindShortestPath(g *NetworkGraph, start, end string, blockedStations map[string]bool, blockedEdges map[string]bool) []string {
 	queue := [][]string{{start}}
-
-	// It's important that we track visited stations for this specific
-	// B(ig)F(*cking)S(earch) execution to prevent infinite loops
 	visited := make(map[string]bool)
 	visited[start] = true
 
 	for len(queue) > 0 {
-		// We pop the first path from the front of the queue
 		currentPath := queue[0]
 		queue = queue[1:]
+		currentStationName := currentPath[len(currentPath)-1]
 
-		// Then we grab the last station in our current path tracking
-		currentStation := currentPath[len(currentPath)-1]
-
-		// Houston, target Acquired! Now we return the path immediately
-		// Our B(ig)F(*cking)S(earch) guarantees it's the shortest
-		if currentStation == end {
+		if currentStationName == end {
 			return currentPath
 		}
 
-		// Now we look through all neighboring tracks
-		for _, neighbor := range g.AdjacencyList[currentStation] {
-			// A neighbor is viable ONLY if it hasn't been visited yet
-			// AND isn't currently occupied/blocked by another path
-			if !visited[neighbor] && !blockedStations[neighbor] {
-				visited[neighbor] = true
+		stationStruct := g.Stations[currentStationName]
+		if stationStruct == nil {
+			continue
+		}
 
-				// We then allocate a brand-new slice to prevent memory pollution/overwrites
+		for _, neighbor := range stationStruct.Neighbors {
+			neighborName := neighbor.Name
+			edgeKey := getEdgeKey(currentStationName, neighborName)
+
+			if !visited[neighborName] && !blockedStations[neighborName] && !blockedEdges[edgeKey] {
+				visited[neighborName] = true
 				newPath := append([]string{}, currentPath...)
-				newPath = append(newPath, neighbor)
-
-				// We push the extended path to the back of the queue
+				newPath = append(newPath, neighborName)
 				queue = append(queue, newPath)
 			}
 		}
 	}
-
-	// Return nil if no valid path exists between the stations
 	return nil
 }
 
-// FindAllPaths runs FindShortestPath iteratively. Every time a path is discovered,
-// its intermediate stations are blocked, forcing subsequent passes to find completely new alternatives
-func FindAllPaths(g *Graph, start, end string) [][]string {
+// FindAllPaths coordinates the path generation using the custom graph.
+func FindAllPaths(g *NetworkGraph, start, end string) [][]string {
 	var masterPaths [][]string
-
-	// It tracks stations claimed by already allocated train routes
 	blockedStations := make(map[string]bool)
+	blockedEdges := make(map[string]bool)
+	seenPaths := make(map[string]bool)
 
 	for {
-		// It run (ig)F(*cking)S(earch) to find the next shortest non-blocked option
-		path := g.FindShortestPath(start, end, blockedStations)
-
-		// Then it breaks the loop when (ig)F(*cking)S(earch) can no longer find any connection
+		path := FindShortestPath(g, start, end, blockedStations, blockedEdges)
 		if path == nil {
 			break
 		}
 
-		// We save the valid path
+		pathKey := fmt.Sprintf("%v", path)
+		if seenPaths[pathKey] {
+			break
+		}
+		seenPaths[pathKey] = true
+
 		masterPaths = append(masterPaths, path)
 
-		// We block intermediate stations of the found path.
-		// The start and end stations are skipped because they have infinite capacity.
+		// Block intermediate stations
 		for i := 1; i < len(path)-1; i++ {
 			blockedStations[path[i]] = true
 		}
-	}
 
+		// Block tracks used
+		for i := 0; i < len(path)-1; i++ {
+			edgeKey := getEdgeKey(path[i], path[i+1])
+			blockedEdges[edgeKey] = true
+		}
+	}
 	return masterPaths
 }
