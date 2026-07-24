@@ -48,17 +48,22 @@ func SimulateAndPrint(trains []*Train, endstation string) {
 		var turnMoves []string
 
 		ocuppiedNext := make(map[string]bool)
+		usedTracks := make(map[string]bool)
 
 		for _, t := range trains {
 			if t.Finished {
 				continue
 			}
 
+			currentStation := t.Path[t.PathIdx]
 			nextStation := t.Path[t.PathIdx+1]
+			track := getEdgeKey(currentStation, nextStation)
 
-			if nextStation == endstation || !ocuppiedNext[nextStation] {
+			if (nextStation == endstation || !ocuppiedNext[nextStation]) && !usedTracks[track]{
 				t.PathIdx++
 				turnMoves = append(turnMoves, fmt.Sprintf("T%d-%s", t.Id, nextStation))
+
+				usedTracks[track] = true
 
 				if nextStation == endstation {
 					t.Finished = true
@@ -66,11 +71,8 @@ func SimulateAndPrint(trains []*Train, endstation string) {
 				} else {
 					ocuppiedNext[nextStation] = true
 				}
-			} else {
-				currentStation := t.Path[t.PathIdx]
-				if t.PathIdx > 0 {
-					ocuppiedNext[currentStation] = true
-				}
+			} else if t.PathIdx > 0 {
+				ocuppiedNext[currentStation] = true
 			}
 		}
 		if len(turnMoves) > 0 {
