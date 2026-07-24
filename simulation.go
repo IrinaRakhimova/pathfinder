@@ -58,7 +58,7 @@ func SimulateAndPrint(trains []*Train, endstation string) {
 
 			if nextStation == endstation || !ocuppiedNext[nextStation] {
 				t.PathIdx++
-				turnMoves = append(turnMoves, fmt.Sprintf("Train %d moves to %s", t.Id, nextStation))
+				turnMoves = append(turnMoves, fmt.Sprintf("T%d-%s", t.Id, nextStation))
 
 				if nextStation == endstation {
 					t.Finished = true
@@ -74,7 +74,7 @@ func SimulateAndPrint(trains []*Train, endstation string) {
 			}
 		}
 		if len(turnMoves) > 0 {
-			fmt.Println(strings.Join(turnMoves, ", "))
+			fmt.Println(strings.Join(turnMoves, " "))
 		}
 	}
 }
