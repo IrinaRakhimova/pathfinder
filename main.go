@@ -12,28 +12,47 @@ func main() {
 	}
 }
 
+// Our Step by step so we know what we are doing in order
+
 func run() error {
-	// 1
+	// 1. Parsing Command Line Arguments
 	input, err := ParseArgs()
 	if err != nil {
 		return err
 	}
-	// test
-	fmt.Printf("%+v\n", input)
-	// 2
+
+	// 2. Reading the Map File
 	lines, err := ParseFile(input.NetworkMapPath)
 	if err != nil {
 		return err
 	}
-	// test
-	fmt.Printf("%+v\n", lines)
 
+	// 3. Building Network Graph Topology
 	stationsMap, err := createAdjacencyList(lines)
 	if err != nil {
 		return err
 	}
 
-	fmt.Printf("%+v\n", stationsMap)
+	// 4. Input Validations
+	if input.StartStation == input.EndStation {
+		return fmt.Errorf("start and end station are the same")
+	}
+	if _, exists := stationsMap.Stations[input.StartStation]; !exists {
+		return fmt.Errorf("start station %q does not exist", input.StartStation)
+	}
+	if _, exists := stationsMap.Stations[input.EndStation]; !exists {
+		return fmt.Errorf("end station %q does not exist", input.EndStation)
+	}
+
+	// 5. Finding Disjoint Paths
+	paths := FindAllPaths(stationsMap, input.StartStation, input.EndStation)
+	if len(paths) == 0 {
+		return fmt.Errorf("no path between the start and end stations")
+	}
+
+	// 6. Train Simulation & Output
+	trains := DistributeTrains(paths, input.NumTrains)
+	SimulateAndPrint(trains, input.EndStation)
 
 	return nil
 }
