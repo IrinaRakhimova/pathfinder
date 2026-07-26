@@ -67,14 +67,14 @@ func createAdjacencyList(lines []string) (*NetworkGraph, error) {
 			if err != nil {
 				return nil, fmt.Errorf("invalid x coordinate")
 			}
-			if x <= 0 {
+			if x < 0 {
 				return nil, fmt.Errorf("x coordinate must be positive")
 			}
 			y, err := strconv.Atoi(lineSplit[2])
 			if err != nil {
 				return nil, fmt.Errorf("invalid y coordinate")
 			}
-			if y <= 0 {
+			if y < 0 {
 				return nil, fmt.Errorf("y coordinate must be positive")
 			}
 
@@ -118,24 +118,6 @@ func createAdjacencyList(lines []string) (*NetworkGraph, error) {
 
 	}
 
-	//Prints the map to test
-	for name, station := range graph.Stations {
-		fmt.Printf("Station: %s (X: %d, Y: %d)\n", name, station.X, station.Y)
-		fmt.Print("  ↳ Connections: ")
-
-		if len(station.Neighbors) == 0 {
-			fmt.Println("None")
-			continue
-		}
-
-		var neighborNames []string
-		for _, neighbor := range station.Neighbors {
-			neighborNames = append(neighborNames, neighbor.Name)
-		}
-
-		fmt.Println(strings.Join(neighborNames, ", "))
-	}
-
 	return graph, nil
 }
 
@@ -156,4 +138,3 @@ func hasNeighbor(station *Station, neighbor *Station) bool {
 	}
 	return false
 }
-

@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"os"
 	"strings"
 )
 
@@ -47,36 +48,76 @@ func SimulateAndPrint(trains []*Train, endstation string) {
 	for finishedCount < totalTrains {
 		var turnMoves []string
 
-		ocuppiedNext := make(map[string]bool)
+		occupied := make(map[string]bool)
 		usedTracks := make(map[string]bool)
+		movedThisTurn := make(map[*Train]bool)
 
+		// Record stations occupied at the beginning of the turn.
 		for _, t := range trains {
-			if t.Finished {
-				continue
+			if !t.Finished && t.PathIdx > 0 {
+				currentStation := t.Path[t.PathIdx]
+				occupied[currentStation] = true
 			}
+		}
 
-			currentStation := t.Path[t.PathIdx]
-			nextStation := t.Path[t.PathIdx+1]
-			track := getEdgeKey(currentStation, nextStation)
+		// Make repeated passes during this turn.
+		for {
+			madeProgress := false
 
-			if (nextStation == endstation || !ocuppiedNext[nextStation]) && !usedTracks[track]{
+			for _, t := range trains {
+				if t.Finished || movedThisTurn[t] {
+					continue
+				}
+
+				currentStation := t.Path[t.PathIdx]
+				nextStation := t.Path[t.PathIdx+1]
+				track := getEdgeKey(currentStation, nextStation)
+
+				stationAvailable :=
+					nextStation == endstation ||
+						!occupied[nextStation]
+
+				trackAvailable := !usedTracks[track]
+
+				if !stationAvailable || !trackAvailable {
+					continue
+				}
+
+				// Vacate the current intermediate station.
+				if t.PathIdx > 0 {
+					delete(occupied, currentStation)
+				}
+
+				// Move the train.
 				t.PathIdx++
-				turnMoves = append(turnMoves, fmt.Sprintf("T%d-%s", t.Id, nextStation))
-
+				movedThisTurn[t] = true
 				usedTracks[track] = true
+				madeProgress = true
+
+				turnMoves = append(
+					turnMoves,
+					fmt.Sprintf("T%d-%s", t.Id, nextStation),
+				)
 
 				if nextStation == endstation {
 					t.Finished = true
 					finishedCount++
 				} else {
-					ocuppiedNext[nextStation] = true
+					occupied[nextStation] = true
 				}
-			} else if t.PathIdx > 0 {
-				ocuppiedNext[currentStation] = true
+			}
+
+			if !madeProgress {
+				break
 			}
 		}
-		if len(turnMoves) > 0 {
-			fmt.Println(strings.Join(turnMoves, " "))
+
+		// No movement means the simulation cannot continue.
+		if len(turnMoves) == 0 {
+			fmt.Fprintln(os.Stderr, "Error: train movement deadlock")
+			return
 		}
+
+		fmt.Println(strings.Join(turnMoves, " "))
 	}
 }

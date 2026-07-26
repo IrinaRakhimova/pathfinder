@@ -45,7 +45,7 @@ func run() error {
 	}
 
 	// 5. Finding Disjoint Paths
-	paths := FindAllPaths(stationsMap, input.StartStation, input.EndStation)
+	paths := FindAllPaths(stationsMap, input.StartStation, input.EndStation, input.NumTrains)
 	if len(paths) == 0 {
 		return fmt.Errorf("no path between the start and end stations")
 	}
