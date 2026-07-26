@@ -67,14 +67,14 @@ func createAdjacencyList(lines []string) (*NetworkGraph, error) {
 			if err != nil {
 				return nil, fmt.Errorf("invalid x coordinate")
 			}
-			if x <= 0 {
+			if x < 0 {
 				return nil, fmt.Errorf("x coordinate must be positive")
 			}
 			y, err := strconv.Atoi(lineSplit[2])
 			if err != nil {
 				return nil, fmt.Errorf("invalid y coordinate")
 			}
-			if y <= 0 {
+			if y < 0 {
 				return nil, fmt.Errorf("y coordinate must be positive")
 			}
 
