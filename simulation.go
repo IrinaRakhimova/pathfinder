@@ -6,22 +6,22 @@ import (
 )
 
 type Train struct {
-	Id       int
+	ID       int
 	Path     []string
 	PathIdx  int
 	Finished bool
 }
 
-func DistributeTrains(path [][]string, numTrains int) []*Train {
+func DistributeTrains(paths [][]string, numTrains int) []*Train {
 	trains := make([]*Train, numTrains)
-	trainsOnPath := make([]int, len(path))
+	trainsOnPath := make([]int, len(paths))
 
 	for i := 1; i <= numTrains; i++ {
 		bestPathIdx := 0
-		bestScore := (len(path[0]) - 1) + trainsOnPath[0]
+		bestScore := (len(paths[0]) - 1) + trainsOnPath[0]
 
-		for p := 1; p < len(path); p++ {
-			score := (len(path[p]) - 1) + trainsOnPath[p]
+		for p := 1; p < len(paths); p++ {
+			score := (len(paths[p]) - 1) + trainsOnPath[p]
 			if score < bestScore {
 				bestScore = score
 				bestPathIdx = p
@@ -30,8 +30,8 @@ func DistributeTrains(path [][]string, numTrains int) []*Train {
 
 		trainsOnPath[bestPathIdx]++
 		trains[i-1] = &Train{
-			Id:       i,
-			Path:     path[bestPathIdx],
+			ID:       i,
+			Path:     paths[bestPathIdx],
 			PathIdx:  0,
 			Finished: false,
 		}
@@ -40,41 +40,48 @@ func DistributeTrains(path [][]string, numTrains int) []*Train {
 	return trains
 }
 
-func SimulateAndPrint(trains []*Train, endstation string) {
+func SimulateAndPrint(trains []*Train, endStation string) {
 	finishedCount := 0
 	totalTrains := len(trains)
 
 	for finishedCount < totalTrains {
 		var turnMoves []string
-
-		ocuppiedNext := make(map[string]bool)
+		occupiedNext := make(map[string]bool)
+		usedTracksThisTurn := make(map[string]bool) // Strictly enforces 1 train per track per turn
 
 		for _, t := range trains {
 			if t.Finished {
 				continue
 			}
 
+			currentStation := t.Path[t.PathIdx]
 			nextStation := t.Path[t.PathIdx+1]
+			edgeKey := getEdgeKey(currentStation, nextStation)
 
-			if nextStation == endstation || !ocuppiedNext[nextStation] {
+			// A train can move if:
+			// 1. The track hasn't been traversed by another train this turn
+			// 2. AND the target station is either the End station OR currently empty
+			if !usedTracksThisTurn[edgeKey] && (nextStation == endStation || !occupiedNext[nextStation]) {
 				t.PathIdx++
-				turnMoves = append(turnMoves, fmt.Sprintf("Train %d moves to %s", t.Id, nextStation))
+				turnMoves = append(turnMoves, fmt.Sprintf("T%d-%s", t.ID, nextStation))
+				usedTracksThisTurn[edgeKey] = true
 
-				if nextStation == endstation {
+				if nextStation == endStation {
 					t.Finished = true
 					finishedCount++
 				} else {
-					ocuppiedNext[nextStation] = true
+					occupiedNext[nextStation] = true
 				}
 			} else {
-				currentStation := t.Path[t.PathIdx]
+				// Train stays put; reserve its station so behind trains can't collide with it
 				if t.PathIdx > 0 {
-					ocuppiedNext[currentStation] = true
+					occupiedNext[currentStation] = true
 				}
 			}
 		}
+
 		if len(turnMoves) > 0 {
-			fmt.Println(strings.Join(turnMoves, ", "))
+			fmt.Println(strings.Join(turnMoves, " "))
 		}
 	}
 }

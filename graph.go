@@ -21,62 +21,74 @@ func createAdjacencyList(lines []string) (*NetworkGraph, error) {
 	graph := &NetworkGraph{
 		Stations: make(map[string]*Station),
 	}
+	usedCoords := make(map[string]bool)
+
 	isStationsSection := false
 	isConnectionsSection := false
+	hasStationsHeader := false
+	hasConnectionsHeader := false
 
 	for _, line := range lines {
+		if idx := strings.IndexByte(line, '#'); idx != -1 {
+			line = line[:idx]
+		}
 
+		line = strings.TrimSpace(line)
 		if line == "" {
 			continue
 		}
 
-		line = strings.TrimSpace(line)
-
 		if line == "stations:" {
 			isStationsSection = true
 			isConnectionsSection = false
+			hasStationsHeader = true
 			continue
 		}
 
 		if line == "connections:" {
 			isStationsSection = false
 			isConnectionsSection = true
+			hasConnectionsHeader = true
 			continue
 		}
 
-		if isStationsSection == true {
-			if idx := strings.IndexByte(line, '#'); idx != -1 {
-				line = strings.TrimSpace(line[:idx])
+		// --- STATIONS SECTION ---
+		if isStationsSection {
+			// Enforce mandatory 10,000 station limit
+			if len(graph.Stations) >= 10000 {
+				return nil, fmt.Errorf("network map exceeds maximum limit of 10000 stations")
 			}
 
-			line = strings.ReplaceAll(line, " ", "")
-
-			lineSplit := strings.Split(line, ",")
+			lineNoSpace := strings.ReplaceAll(line, " ", "")
+			lineSplit := strings.Split(lineNoSpace, ",")
 
 			if len(lineSplit) < 3 {
-				continue
+				return nil, fmt.Errorf("invalid station format")
 			}
 
 			name := lineSplit[0]
-			err := ValidateStationName(name)
-			if err != nil {
+			if err := ValidateStationName(name); err != nil {
 				return nil, err
 			}
 
 			x, err := strconv.Atoi(lineSplit[1])
-			if err != nil {
-				return nil, fmt.Errorf("invalid x coordinate")
-			}
-			if x <= 0 {
-				return nil, fmt.Errorf("x coordinate must be positive")
+			if err != nil || x <= 0 {
+				return nil, fmt.Errorf("x coordinate must be a positive integer")
 			}
 			y, err := strconv.Atoi(lineSplit[2])
-			if err != nil {
-				return nil, fmt.Errorf("invalid y coordinate")
+			if err != nil || y <= 0 {
+				return nil, fmt.Errorf("y coordinate must be a positive integer")
 			}
-			if y <= 0 {
-				return nil, fmt.Errorf("y coordinate must be positive")
+
+			if _, exists := graph.Stations[name]; exists {
+				return nil, fmt.Errorf("duplicate station name: %q", name)
 			}
+
+			coordKey := fmt.Sprintf("%d,%d", x, y)
+			if usedCoords[coordKey] {
+				return nil, fmt.Errorf("two stations exist at the exact same coordinate location: (%d, %d)", x, y)
+			}
+			usedCoords[coordKey] = true
 
 			station := &Station{
 				Name:      name,
@@ -84,56 +96,40 @@ func createAdjacencyList(lines []string) (*NetworkGraph, error) {
 				Y:         y,
 				Neighbors: make([]*Station, 0),
 			}
-			// check before writing to map if key already exists
-			if _, exists := graph.Stations[name]; exists {
-				return nil, fmt.Errorf("duplicate station name: %q", name)
-			}
-			graph.Stations[station.Name] = station
-
+			graph.Stations[name] = station
 		}
 
-		if isConnectionsSection == true {
-			line = strings.ReplaceAll(line, " ", "")
-
-			station, neighbor, found := strings.Cut(line, "-")
+		// --- CONNECTIONS SECTION ---
+		if isConnectionsSection {
+			lineNoSpace := strings.ReplaceAll(line, " ", "")
+			station, neighbor, found := strings.Cut(lineNoSpace, "-")
 
 			if !found {
 				continue
 			}
 
-			stationName, existStation := graph.Stations[station]
-			neighborName, existNeighbor := graph.Stations[neighbor]
+			stationStruct, existStation := graph.Stations[station]
+			neighborStruct, existNeighbor := graph.Stations[neighbor]
 
 			if !existStation || !existNeighbor {
 				return nil, fmt.Errorf("connection references a station that doesn't exist")
 			}
 
-			if hasNeighbor(stationName, neighborName) {
+			if hasNeighbor(stationStruct, neighborStruct) {
 				return nil, fmt.Errorf("duplicate connection: %s-%s", station, neighbor)
 			}
 
-			stationName.Neighbors = append(stationName.Neighbors, neighborName)
-			neighborName.Neighbors = append(neighborName.Neighbors, stationName)
+			stationStruct.Neighbors = append(stationStruct.Neighbors, neighborStruct)
+			neighborStruct.Neighbors = append(neighborStruct.Neighbors, stationStruct)
 		}
-
 	}
 
-	//Prints the map to test
-	for name, station := range graph.Stations {
-		fmt.Printf("Station: %s (X: %d, Y: %d)\n", name, station.X, station.Y)
-		fmt.Print("  ↳ Connections: ")
-
-		if len(station.Neighbors) == 0 {
-			fmt.Println("None")
-			continue
-		}
-
-		var neighborNames []string
-		for _, neighbor := range station.Neighbors {
-			neighborNames = append(neighborNames, neighbor.Name)
-		}
-
-		fmt.Println(strings.Join(neighborNames, ", "))
+	// Validate section headers existence
+	if !hasStationsHeader {
+		return nil, fmt.Errorf("map does not contain a 'stations:' section")
+	}
+	if !hasConnectionsHeader {
+		return nil, fmt.Errorf("map does not contain a 'connections:' section")
 	}
 
 	return graph, nil
@@ -223,12 +219,10 @@ func FindAllPaths(g *NetworkGraph, start, end string) [][]string {
 
 		masterPaths = append(masterPaths, path)
 
-		// Block intermediate stations
 		for i := 1; i < len(path)-1; i++ {
 			blockedStations[path[i]] = true
 		}
 
-		// Block tracks used
 		for i := 0; i < len(path)-1; i++ {
 			edgeKey := getEdgeKey(path[i], path[i+1])
 			blockedEdges[edgeKey] = true
