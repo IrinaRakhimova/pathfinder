@@ -44,15 +44,30 @@ func run() error {
 		return fmt.Errorf("end station %q does not exist", input.EndStation)
 	}
 
-	// 5. Finding Disjoint Paths
-	//paths := FindAllPaths(stationsMap, input.StartStation, input.EndStation)
-	//if len(paths) == 0 {
-		return fmt.Errorf("no path between the start and end stations")
-	//}
+	// 5. Find the best compatible path set.
+paths := FindBestPaths(
+	stationsMap,
+	input.StartStation,
+	input.EndStation,
+	input.NumTrains,
+)
 
-	// 6. Train Simulation & Output
-	//trains := DistributeTrains(paths, input.NumTrains)
-	//SimulateAndPrint(trains, input.EndStation)
+if len(paths) == 0 {
+	return fmt.Errorf(
+		"no path between the start and end stations",
+	)
+}
 
-	return nil
+// 6. Distribute and simulate trains.
+trains := DistributeTrains(
+	paths,
+	input.NumTrains,
+)
+
+SimulateAndPrint(
+	trains,
+	input.EndStation,
+)
+
+return nil
 }

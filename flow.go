@@ -118,3 +118,37 @@ func buildFlowNetwork(
 		TrackRefs: trackRefs,
 	}
 }
+
+func augmentFlow(
+	graph FlowGraph,
+	source string,
+	sink string,
+	previousNode map[string]string,
+	previousEdge map[string]int,
+) {
+	for current := sink; current != source; {
+		from := previousNode[current]
+		edgeIndex := previousEdge[current]
+
+		edge := graph[from][edgeIndex]
+		to := edge.To
+		reverseIndex := edge.Reverse
+
+		graph[from][edgeIndex].Capacity--
+
+		graph[to][reverseIndex].Capacity++
+
+		current = from
+	}
+}
+
+func edgeCarriesFlow(
+	graph FlowGraph,
+	fromNode string,
+	edgeIndex int,
+) bool {
+	edge := graph[fromNode][edgeIndex]
+	reverseEdge := graph[edge.To][edge.Reverse]
+
+	return reverseEdge.Capacity > 0
+}
