@@ -29,6 +29,7 @@ func createAdjacencyList(lines []string) (*NetworkGraph, error) {
 	hasConnectionsHeader := false
 
 	for _, line := range lines {
+		// Universal comment stripping
 		if idx := strings.IndexByte(line, '#'); idx != -1 {
 			line = line[:idx]
 		}
@@ -54,7 +55,6 @@ func createAdjacencyList(lines []string) (*NetworkGraph, error) {
 
 		// --- STATIONS SECTION ---
 		if isStationsSection {
-			// Enforce mandatory 10,000 station limit
 			if len(graph.Stations) >= 10000 {
 				return nil, fmt.Errorf("network map exceeds maximum limit of 10000 stations")
 			}
@@ -124,7 +124,6 @@ func createAdjacencyList(lines []string) (*NetworkGraph, error) {
 		}
 	}
 
-	// Validate section headers existence
 	if !hasStationsHeader {
 		return nil, fmt.Errorf("map does not contain a 'stations:' section")
 	}
@@ -153,9 +152,11 @@ func hasNeighbor(station *Station, neighbor *Station) bool {
 	return false
 }
 
-// Algorithm time bros
+// ============================================================================
+// OPTIMAL MAX-FLOW PATHFINDING (EDMONDS-KARP + NODE SPLITTING)
+// ============================================================================
 
-// getEdgeKey creates a unique, directional-neutral identifier for a track.
+// getEdgeKey creates a direction-neutral identifier for a track.
 func getEdgeKey(nodeA, nodeB string) string {
 	if nodeA < nodeB {
 		return nodeA + "-" + nodeB
@@ -163,70 +164,242 @@ func getEdgeKey(nodeA, nodeB string) string {
 	return nodeB + "-" + nodeA
 }
 
-// FindShortestPath executes a BFS using the NetworkGraph structure.
-func FindShortestPath(g *NetworkGraph, start, end string, blockedStations map[string]bool, blockedEdges map[string]bool) []string {
-	queue := [][]string{{start}}
-	visited := make(map[string]bool)
-	visited[start] = true
+type FlowNetwork struct {
+	Capacity map[string]map[string]int
+	Flow     map[string]map[string]int
+	Adj      map[string][]string
+}
 
-	for len(queue) > 0 {
-		currentPath := queue[0]
-		queue = queue[1:]
-		currentStationName := currentPath[len(currentPath)-1]
+func NewFlowNetwork() *FlowNetwork {
+	return &FlowNetwork{
+		Capacity: make(map[string]map[string]int),
+		Flow:     make(map[string]map[string]int),
+		Adj:      make(map[string][]string),
+	}
+}
 
-		if currentStationName == end {
-			return currentPath
+func (fn *FlowNetwork) AddEdge(u, v string, cap int) {
+	if fn.Capacity[u] == nil {
+		fn.Capacity[u] = make(map[string]int)
+		fn.Flow[u] = make(map[string]int)
+	}
+	if fn.Capacity[v] == nil {
+		fn.Capacity[v] = make(map[string]int)
+		fn.Flow[v] = make(map[string]int)
+	}
+	fn.Capacity[u][v] = cap
+
+	if !contains(fn.Adj[u], v) {
+		fn.Adj[u] = append(fn.Adj[u], v)
+	}
+	if !contains(fn.Adj[v], u) {
+		fn.Adj[v] = append(fn.Adj[v], u)
+	}
+}
+
+func contains(slice []string, val string) bool {
+	for _, item := range slice {
+		if item == val {
+			return true
 		}
+	}
+	return false
+}
 
-		stationStruct := g.Stations[currentStationName]
-		if stationStruct == nil {
+func BuildNodeSplitNetwork(g *NetworkGraph, start, end string) *FlowNetwork {
+	fn := NewFlowNetwork()
+
+	for name := range g.Stations {
+		if name == start || name == end {
 			continue
 		}
+		fn.AddEdge(name+"_in", name+"_out", 1)
+	}
 
-		for _, neighbor := range stationStruct.Neighbors {
-			neighborName := neighbor.Name
-			edgeKey := getEdgeKey(currentStationName, neighborName)
+	for uName, uStation := range g.Stations {
+		for _, vStation := range uStation.Neighbors {
+			vName := vStation.Name
 
-			if !visited[neighborName] && !blockedStations[neighborName] && !blockedEdges[edgeKey] {
-				visited[neighborName] = true
-				newPath := append([]string{}, currentPath...)
-				newPath = append(newPath, neighborName)
-				queue = append(queue, newPath)
+			fromNode := uName + "_out"
+			if uName == start {
+				fromNode = start
+			} else if uName == end {
+				fromNode = end + "_in"
+			}
+
+			toNode := vName + "_in"
+			if vName == end {
+				toNode = end
+			} else if vName == start {
+				toNode = start + "_out"
+			}
+
+			fn.AddEdge(fromNode, toNode, 1)
+		}
+	}
+
+	return fn
+}
+
+func FindAllPaths(g *NetworkGraph, start, end string, numTrains int) [][]string {
+	fn := BuildNodeSplitNetwork(g, start, end)
+
+	var candidatePathSets [][][]string
+
+	for {
+		parent := make(map[string]string)
+		visited := make(map[string]bool)
+		queue := []string{start}
+		visited[start] = true
+
+		found := false
+		for len(queue) > 0 {
+			curr := queue[0]
+			queue = queue[1:]
+
+			if curr == end {
+				found = true
+				break
+			}
+
+			for _, neighbor := range fn.Adj[curr] {
+				residualCap := fn.Capacity[curr][neighbor] - fn.Flow[curr][neighbor]
+				if !visited[neighbor] && residualCap > 0 {
+					visited[neighbor] = true
+					parent[neighbor] = curr
+					queue = append(queue, neighbor)
+				}
+			}
+		}
+
+		if !found {
+			break
+		}
+
+		curr := end
+		for curr != start {
+			p := parent[curr]
+			fn.Flow[p][curr] += 1
+			fn.Flow[curr][p] -= 1
+			curr = p
+		}
+
+		paths := extractPathsFromFlow(fn, start, end)
+		if len(paths) > 0 {
+			candidatePathSets = append(candidatePathSets, paths)
+		}
+	}
+
+	if len(candidatePathSets) == 0 {
+		return nil
+	}
+
+	bestSetIdx := 0
+	minTurns := calculateTotalTurns(candidatePathSets[0], numTrains)
+
+	for i := 1; i < len(candidatePathSets); i++ {
+		turns := calculateTotalTurns(candidatePathSets[i], numTrains)
+		if turns < minTurns {
+			minTurns = turns
+			bestSetIdx = i
+		}
+	}
+
+	return candidatePathSets[bestSetIdx]
+}
+
+func extractPathsFromFlow(fn *FlowNetwork, start, end string) [][]string {
+	flowCopy := make(map[string]map[string]int)
+	for u, neighbors := range fn.Flow {
+		flowCopy[u] = make(map[string]int)
+		for v, f := range neighbors {
+			if f > 0 {
+				flowCopy[u][v] = f
 			}
 		}
 	}
-	return nil
-}
 
-// FindAllPaths coordinates the path generation using the custom graph.
-func FindAllPaths(g *NetworkGraph, start, end string) [][]string {
-	var masterPaths [][]string
-	blockedStations := make(map[string]bool)
-	blockedEdges := make(map[string]bool)
-	seenPaths := make(map[string]bool)
+	var extractedPaths [][]string
 
 	for {
-		path := FindShortestPath(g, start, end, blockedStations, blockedEdges)
-		if path == nil {
+		queue := []string{start}
+		parent := make(map[string]string)
+		visited := make(map[string]bool)
+		visited[start] = true
+
+		found := false
+		for len(queue) > 0 {
+			curr := queue[0]
+			queue = queue[1:]
+
+			if curr == end {
+				found = true
+				break
+			}
+
+			for v, f := range flowCopy[curr] {
+				if f > 0 && !visited[v] {
+					visited[v] = true
+					parent[v] = curr
+					queue = append(queue, v)
+				}
+			}
+		}
+
+		if !found {
 			break
 		}
 
-		pathKey := fmt.Sprintf("%v", path)
-		if seenPaths[pathKey] {
-			break
+		var rawPath []string
+		curr := end
+		for curr != start {
+			rawPath = append([]string{curr}, rawPath...)
+			p := parent[curr]
+			flowCopy[p][curr] -= 1
+			curr = p
 		}
-		seenPaths[pathKey] = true
+		rawPath = append([]string{start}, rawPath...)
 
-		masterPaths = append(masterPaths, path)
-
-		for i := 1; i < len(path)-1; i++ {
-			blockedStations[path[i]] = true
+		var cleanPath []string
+		for _, node := range rawPath {
+			stationName := strings.TrimSuffix(strings.TrimSuffix(node, "_in"), "_out")
+			if len(cleanPath) == 0 || cleanPath[len(cleanPath)-1] != stationName {
+				cleanPath = append(cleanPath, stationName)
+			}
 		}
 
-		for i := 0; i < len(path)-1; i++ {
-			edgeKey := getEdgeKey(path[i], path[i+1])
-			blockedEdges[edgeKey] = true
+		extractedPaths = append(extractedPaths, cleanPath)
+	}
+
+	return extractedPaths
+}
+
+func calculateTotalTurns(paths [][]string, numTrains int) int {
+	trainsOnPath := make([]int, len(paths))
+
+	for i := 0; i < numTrains; i++ {
+		bestIdx := 0
+		bestScore := (len(paths[0]) - 1) + trainsOnPath[0]
+
+		for p := 1; p < len(paths); p++ {
+			score := (len(paths[p]) - 1) + trainsOnPath[p]
+			if score < bestScore {
+				bestScore = score
+				bestIdx = p
+			}
+		}
+		trainsOnPath[bestIdx]++
+	}
+
+	maxTurns := 0
+	for p := 0; p < len(paths); p++ {
+		if trainsOnPath[p] > 0 {
+			turns := (len(paths[p]) - 1) + trainsOnPath[p] - 1
+			if turns > maxTurns {
+				maxTurns = turns
+			}
 		}
 	}
-	return masterPaths
+
+	return maxTurns
 }
