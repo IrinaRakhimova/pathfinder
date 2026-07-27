@@ -45,14 +45,14 @@ func run() error {
 	}
 
 	// 5. Finding Disjoint Paths
-	paths := FindAllPaths(stationsMap, input.StartStation, input.EndStation)
-	if len(paths) == 0 {
+	//paths := FindAllPaths(stationsMap, input.StartStation, input.EndStation)
+	//if len(paths) == 0 {
 		return fmt.Errorf("no path between the start and end stations")
-	}
+	//}
 
 	// 6. Train Simulation & Output
-	trains := DistributeTrains(paths, input.NumTrains)
-	SimulateAndPrint(trains, input.EndStation)
+	//trains := DistributeTrains(paths, input.NumTrains)
+	//SimulateAndPrint(trains, input.EndStation)
 
 	return nil
 }
