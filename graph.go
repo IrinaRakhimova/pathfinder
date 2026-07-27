@@ -117,25 +117,6 @@ func createAdjacencyList(lines []string) (*NetworkGraph, error) {
 		}
 
 	}
-
-	//Prints the map to test
-	for name, station := range graph.Stations {
-		fmt.Printf("Station: %s (X: %d, Y: %d)\n", name, station.X, station.Y)
-		fmt.Print("  ↳ Connections: ")
-
-		if len(station.Neighbors) == 0 {
-			fmt.Println("None")
-			continue
-		}
-
-		var neighborNames []string
-		for _, neighbor := range station.Neighbors {
-			neighborNames = append(neighborNames, neighbor.Name)
-		}
-
-		fmt.Println(strings.Join(neighborNames, ", "))
-	}
-
 	return graph, nil
 }
 

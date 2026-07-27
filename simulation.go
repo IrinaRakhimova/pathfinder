@@ -12,26 +12,43 @@ type Train struct {
 	Finished bool
 }
 
-func DistributeTrains(path [][]string, numTrains int) []*Train {
+func getEdgeKey(a, b string) string {
+	if a < b {
+		return a + "-" + b
+	}
+
+	return b + "-" + a
+}
+
+func DistributeTrains(
+	paths [][]string,
+	numTrains int,
+) []*Train {
 	trains := make([]*Train, numTrains)
-	trainsOnPath := make([]int, len(path))
+	trainsOnPath := make([]int, len(paths))
 
 	for i := 1; i <= numTrains; i++ {
 		bestPathIdx := 0
-		bestScore := (len(path[0]) - 1) + trainsOnPath[0]
+		bestScore :=
+			len(paths[0]) - 1 +
+				trainsOnPath[0]
 
-		for p := 1; p < len(path); p++ {
-			score := (len(path[p]) - 1) + trainsOnPath[p]
+		for pathIndex := 1; pathIndex < len(paths); pathIndex++ {
+			score :=
+				len(paths[pathIndex]) - 1 +
+					trainsOnPath[pathIndex]
+
 			if score < bestScore {
 				bestScore = score
-				bestPathIdx = p
+				bestPathIdx = pathIndex
 			}
 		}
 
 		trainsOnPath[bestPathIdx]++
+
 		trains[i-1] = &Train{
 			Id:       i,
-			Path:     path[bestPathIdx],
+			Path:     paths[bestPathIdx],
 			PathIdx:  0,
 			Finished: false,
 		}
@@ -40,41 +57,67 @@ func DistributeTrains(path [][]string, numTrains int) []*Train {
 	return trains
 }
 
-func SimulateAndPrint(trains []*Train, endstation string) {
+func SimulateAndPrint(
+	trains []*Train,
+	endstation string,
+) {
 	finishedCount := 0
 	totalTrains := len(trains)
 
 	for finishedCount < totalTrains {
 		var turnMoves []string
 
-		ocuppiedNext := make(map[string]bool)
+		occupiedNext := make(map[string]bool)
+		usedTracks := make(map[string]bool)
 
 		for _, t := range trains {
 			if t.Finished {
 				continue
 			}
 
+			currentStation := t.Path[t.PathIdx]
 			nextStation := t.Path[t.PathIdx+1]
 
-			if nextStation == endstation || !ocuppiedNext[nextStation] {
+			track := getEdgeKey(
+				currentStation,
+				nextStation,
+			)
+
+			stationAvailable :=
+				nextStation == endstation ||
+					!occupiedNext[nextStation]
+
+			trackAvailable := !usedTracks[track]
+
+			if stationAvailable && trackAvailable {
 				t.PathIdx++
-				turnMoves = append(turnMoves, fmt.Sprintf("Train %d moves to %s", t.Id, nextStation))
+
+				usedTracks[track] = true
+
+				turnMoves = append(
+					turnMoves,
+					fmt.Sprintf(
+						"T%d-%s",
+						t.Id,
+						nextStation,
+					),
+				)
 
 				if nextStation == endstation {
 					t.Finished = true
 					finishedCount++
 				} else {
-					ocuppiedNext[nextStation] = true
+					occupiedNext[nextStation] = true
 				}
-			} else {
-				currentStation := t.Path[t.PathIdx]
-				if t.PathIdx > 0 {
-					ocuppiedNext[currentStation] = true
-				}
+			} else if t.PathIdx > 0 {
+				occupiedNext[currentStation] = true
 			}
 		}
+
 		if len(turnMoves) > 0 {
-			fmt.Println(strings.Join(turnMoves, ", "))
+			fmt.Println(
+				strings.Join(turnMoves, " "),
+			)
 		}
 	}
 }
