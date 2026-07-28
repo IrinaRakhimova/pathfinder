@@ -2,120 +2,187 @@ package main
 
 import (
 	"fmt"
+	"io"
 	"sort"
 	"strings"
 )
 
-// ActiveTrain represents a train currently moving through intermediate stations
-type ActiveTrain struct {
-	ID      int
-	Path    []string
-	PathIdx int // Index in Path (0 = start station, len-1 = end station)
+type activeTrain struct {
+	id        int
+	path      []string
+	pathIndex int
 }
 
-type move struct {
+type trainMove struct {
 	trainID int
 	station string
 }
 
-// DistributeAndSimulate manages optimal train distribution and turn-by-turn simulation
-func DistributeAndSimulate(paths [][]string, numTrains int, startStation, endStation string) {
-	// 1. Assign trains (T1, T2, ... TN) to paths to minimize total turns
-	pathQueues := make([][]int, len(paths))
+type track struct {
+	first  string
+	second string
+}
 
-	for i := 1; i <= numTrains; i++ {
-		bestP := 0
-		bestScore := (len(paths[0]) - 1) + len(pathQueues[0])
+type simulation struct {
+	paths        [][]string
+	waiting      [][]int
+	active       []activeTrain
+	finished     int
+	totalTrains  int
+	startStation string
+	endStation   string
+	output       io.Writer
+}
 
-		for p := 1; p < len(paths); p++ {
-			score := (len(paths[p]) - 1) + len(pathQueues[p])
-			if score < bestScore {
-				bestScore = score
-				bestP = p
-			}
+type turnState struct {
+	moves      []trainMove
+	occupied   map[string]bool
+	usedTracks map[track]bool
+	nextActive []activeTrain
+}
+
+func newSimulation(
+	paths [][]string,
+	numTrains int,
+	startStation, endStation string,
+	output io.Writer,
+) (*simulation, error) {
+	if len(paths) == 0 {
+		return nil, fmt.Errorf("no paths available for simulation")
+	}
+	for index, path := range paths {
+		if len(path) < 2 || path[0] != startStation || path[len(path)-1] != endStation {
+			return nil, fmt.Errorf("invalid path %d", index)
 		}
-		pathQueues[bestP] = append(pathQueues[bestP], i)
 	}
 
-	// 2. Run simulation turn-by-turn
-	var activeTrains []*ActiveTrain
-	finishedCount := 0
+	return &simulation{
+		paths:        paths,
+		waiting:      assignTrainIDs(paths, numTrains),
+		totalTrains:  numTrains,
+		startStation: startStation,
+		endStation:   endStation,
+		output:       output,
+	}, nil
+}
 
-	for finishedCount < numTrains {
-		var turnMoves []move
-		occupiedNext := make(map[string]bool)
-		usedTracksThisTurn := make(map[string]bool)
+func simulateAndPrint(
+	paths [][]string,
+	numTrains int,
+	startStation, endStation string,
+	output io.Writer,
+) error {
+	simulation, err := newSimulation(paths, numTrains, startStation, endStation, output)
+	if err != nil {
+		return err
+	}
+	return simulation.run()
+}
 
-		var remainingActive []*ActiveTrain
-
-		// A. Process trains already on the tracks
-		for _, t := range activeTrains {
-			currStation := t.Path[t.PathIdx]
-			nextStation := t.Path[t.PathIdx+1]
-			edgeKey := getEdgeKey(currStation, nextStation)
-
-			// Train can move if track is unused AND next station is free (or is end station)
-			if !usedTracksThisTurn[edgeKey] && (nextStation == endStation || !occupiedNext[nextStation]) {
-				t.PathIdx++
-				usedTracksThisTurn[edgeKey] = true
-
-				turnMoves = append(turnMoves, move{trainID: t.ID, station: nextStation})
-
-				if nextStation == endStation {
-					finishedCount++ // Train reached destination
-				} else {
-					occupiedNext[nextStation] = true
-					remainingActive = append(remainingActive, t)
-				}
-			} else {
-				// Train cannot move this turn; stays put at currStation
-				occupiedNext[currStation] = true
-				remainingActive = append(remainingActive, t)
-			}
+func (s *simulation) run() error {
+	for s.finished < s.totalTrains {
+		moves, err := s.runTurn()
+		if err != nil {
+			return err
 		}
-		activeTrains = remainingActive
-
-		// B. Try launching new trains from Start Station for each path
-		for p := 0; p < len(paths); p++ {
-			if len(pathQueues[p]) == 0 {
-				continue
-			}
-
-			firstStation := paths[p][1]
-			edgeKey := getEdgeKey(startStation, firstStation)
-
-			// Launch if track is unused AND first station is free (or is end station)
-			if !usedTracksThisTurn[edgeKey] && (firstStation == endStation || !occupiedNext[firstStation]) {
-				trainID := pathQueues[p][0]
-				pathQueues[p] = pathQueues[p][1:]
-
-				usedTracksThisTurn[edgeKey] = true
-				turnMoves = append(turnMoves, move{trainID: trainID, station: firstStation})
-
-				if firstStation == endStation {
-					finishedCount++ // Reached end immediately
-				} else {
-					occupiedNext[firstStation] = true
-					activeTrains = append(activeTrains, &ActiveTrain{
-						ID:      trainID,
-						Path:    paths[p],
-						PathIdx: 1,
-					})
-				}
-			}
-		}
-
-		// C. Print turn moves sorted strictly by Train ID (e.g. T1-victoria T2-euston)
-		if len(turnMoves) > 0 {
-			sort.Slice(turnMoves, func(i, j int) bool {
-				return turnMoves[i].trainID < turnMoves[j].trainID
-			})
-
-			var moveStrings []string
-			for _, m := range turnMoves {
-				moveStrings = append(moveStrings, fmt.Sprintf("T%d-%s", m.trainID, m.station))
-			}
-			fmt.Println(strings.Join(moveStrings, " "))
+		if _, err := fmt.Fprintln(s.output, formatMoves(moves)); err != nil {
+			return fmt.Errorf("write train movements: %w", err)
 		}
 	}
+	return nil
+}
+
+func (s *simulation) runTurn() ([]trainMove, error) {
+	state := &turnState{
+		occupied:   make(map[string]bool),
+		usedTracks: make(map[track]bool),
+	}
+
+	s.moveActiveTrains(state)
+	s.launchWaitingTrains(state)
+	s.active = state.nextActive
+
+	if len(state.moves) == 0 {
+		return nil, fmt.Errorf("train movement deadlock")
+	}
+
+	sort.Slice(state.moves, func(i, j int) bool {
+		return state.moves[i].trainID < state.moves[j].trainID
+	})
+	return state.moves, nil
+}
+
+func (s *simulation) moveActiveTrains(state *turnState) {
+	for _, train := range s.active {
+		current := train.path[train.pathIndex]
+		next := train.path[train.pathIndex+1]
+
+		if !s.canMove(state, current, next) {
+			state.occupied[current] = true
+			state.nextActive = append(state.nextActive, train)
+			continue
+		}
+
+		train.pathIndex++
+		state.usedTracks[newTrack(current, next)] = true
+		state.moves = append(state.moves, trainMove{trainID: train.id, station: next})
+
+		if next == s.endStation {
+			s.finished++
+			continue
+		}
+
+		state.occupied[next] = true
+		state.nextActive = append(state.nextActive, train)
+	}
+}
+
+func (s *simulation) launchWaitingTrains(state *turnState) {
+	for pathIndex, path := range s.paths {
+		if len(s.waiting[pathIndex]) == 0 {
+			continue
+		}
+
+		next := path[1]
+		if !s.canMove(state, s.startStation, next) {
+			continue
+		}
+
+		trainID := s.waiting[pathIndex][0]
+		s.waiting[pathIndex] = s.waiting[pathIndex][1:]
+		state.usedTracks[newTrack(s.startStation, next)] = true
+		state.moves = append(state.moves, trainMove{trainID: trainID, station: next})
+
+		if next == s.endStation {
+			s.finished++
+			continue
+		}
+
+		state.occupied[next] = true
+		state.nextActive = append(state.nextActive, activeTrain{
+			id:        trainID,
+			path:      path,
+			pathIndex: 1,
+		})
+	}
+}
+
+func (s *simulation) canMove(state *turnState, from, to string) bool {
+	return !state.usedTracks[newTrack(from, to)] &&
+		(to == s.endStation || !state.occupied[to])
+}
+
+func newTrack(first, second string) track {
+	if first > second {
+		first, second = second, first
+	}
+	return track{first: first, second: second}
+}
+
+func formatMoves(moves []trainMove) string {
+	formatted := make([]string, len(moves))
+	for index, move := range moves {
+		formatted[index] = fmt.Sprintf("T%d-%s", move.trainID, move.station)
+	}
+	return strings.Join(formatted, " ")
 }
