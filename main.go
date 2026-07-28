@@ -12,47 +12,49 @@ func main() {
 	}
 }
 
-// Our Step by step so we know what we are doing in order
-
 func run() error {
-	// 1. Parsing Command Line Arguments
-	input, err := ParseArgs()
+	input, err := parseCommandLine()
 	if err != nil {
 		return err
 	}
 
-	// 2. Reading the Map File
-	lines, err := ParseFile(input.NetworkMapPath)
+	lines, err := readMapFile(input.NetworkMapPath)
 	if err != nil {
 		return err
 	}
 
-	// 3. Building Network Graph Topology
-	stationsMap, err := createAdjacencyList(lines)
+	graph, err := parseNetwork(lines)
 	if err != nil {
 		return err
 	}
 
-	// 4. Input Validations
-	if input.StartStation == input.EndStation {
-		return fmt.Errorf("start and end station are the same")
-	}
-	if _, exists := stationsMap.Stations[input.StartStation]; !exists {
-		return fmt.Errorf("start station %q does not exist", input.StartStation)
-	}
-	if _, exists := stationsMap.Stations[input.EndStation]; !exists {
-		return fmt.Errorf("end station %q does not exist", input.EndStation)
+	if err := validateRequest(graph, input); err != nil {
+		return err
 	}
 
-	// 5. Finding Disjoint Paths
-	paths := FindAllPaths(stationsMap, input.StartStation, input.EndStation)
+	paths := findBestPaths(graph, input.StartStation, input.EndStation, input.NumTrains)
 	if len(paths) == 0 {
 		return fmt.Errorf("no path between the start and end stations")
 	}
 
-	// 6. Train Simulation & Output
-	trains := DistributeTrains(paths, input.NumTrains)
-	SimulateAndPrint(trains, input.EndStation)
+	return simulateAndPrint(
+		paths,
+		input.NumTrains,
+		input.StartStation,
+		input.EndStation,
+		os.Stdout,
+	)
+}
 
+func validateRequest(graph *NetworkGraph, input *Input) error {
+	if input.StartStation == input.EndStation {
+		return fmt.Errorf("start and end station are the same")
+	}
+	if graph.Stations[input.StartStation] == nil {
+		return fmt.Errorf("start station %q does not exist", input.StartStation)
+	}
+	if graph.Stations[input.EndStation] == nil {
+		return fmt.Errorf("end station %q does not exist", input.EndStation)
+	}
 	return nil
 }
