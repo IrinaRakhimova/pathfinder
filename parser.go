@@ -38,6 +38,10 @@ func parseNetwork(lines []string) (*NetworkGraph, error) {
 			continue
 		}
 
+		if !foundStations {
+			return nil, fmt.Errorf("map does not contain a 'stations:' section")
+		}
+
 		var err error
 		switch section {
 		case stationsSection:
@@ -52,9 +56,6 @@ func parseNetwork(lines []string) (*NetworkGraph, error) {
 		}
 	}
 
-	if !foundStations {
-		return nil, fmt.Errorf("map does not contain a 'stations:' section")
-	}
 	if !foundConnections {
 		return nil, fmt.Errorf("map does not contain a 'connections:' section")
 	}
