@@ -17,6 +17,14 @@ Requires [Go](https://go.dev/dl/) 1.21 or later.
 go run . [network map file] [start station] [end station] [number of trains]
 ```
 
+### Do you like colors? We do
+
+Just drop a -v flag and your terminal will be BEAUTIFUL! You will also get more info, more clear info actually and will definitely make your day brighter.
+
+```bash
+go run . -v [network map file] [start station] [end station] [number of trains]
+```
+
 ### Arguments
 
 | Argument | Description |
