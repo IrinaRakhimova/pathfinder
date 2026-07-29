@@ -42,6 +42,8 @@ func run() error {
 		input.NumTrains,
 		input.StartStation,
 		input.EndStation,
+		graph,
+		input.Visualize,
 		os.Stdout,
 	)
 }

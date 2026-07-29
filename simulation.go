@@ -32,6 +32,10 @@ type simulation struct {
 	startStation string
 	endStation   string
 	output       io.Writer
+	graph        *NetworkGraph
+	visualize    bool
+	turnCount    int
+	allTurnMoves [][]trainMove
 }
 
 type turnState struct {
@@ -41,84 +45,98 @@ type turnState struct {
 	nextActive []activeTrain
 }
 
-func newSimulation(
+func simulateAndPrint(
 	paths [][]string,
 	numTrains int,
 	startStation, endStation string,
+	graph *NetworkGraph,
+	visualize bool,
 	output io.Writer,
-) (*simulation, error) {
+) error {
 	if len(paths) == 0 {
-		return nil, fmt.Errorf("no paths available for simulation")
+		return fmt.Errorf("no paths available for simulation")
 	}
 	for index, path := range paths {
 		if len(path) < 2 || path[0] != startStation || path[len(path)-1] != endStation {
-			return nil, fmt.Errorf("invalid path %d", index)
+			return fmt.Errorf("invalid path %d", index)
 		}
 	}
 
-	return &simulation{
+	sim := &simulation{
 		paths:        paths,
 		waiting:      assignTrainIDs(paths, numTrains),
 		totalTrains:  numTrains,
 		startStation: startStation,
 		endStation:   endStation,
 		output:       output,
-	}, nil
-}
-
-func simulateAndPrint(
-	paths [][]string,
-	numTrains int,
-	startStation, endStation string,
-	output io.Writer,
-) error {
-	simulation, err := newSimulation(paths, numTrains, startStation, endStation, output)
-	if err != nil {
-		return err
+		graph:        graph,
+		visualize:    visualize,
 	}
-	return simulation.run()
+	return sim.run()
 }
 
 func (s *simulation) run() error {
+	var viz *StationGridVisualizer
+	if s.visualize {
+		viz = NewVisualizer(s.graph, s.totalTrains)
+	}
+
 	for s.finished < s.totalTrains {
-		moves, err := s.runTurn()
+		s.turnCount++
+		moves, occupiedMap, err := s.runTurn()
 		if err != nil {
 			return err
 		}
-		if _, err := fmt.Fprintln(s.output, formatMoves(moves)); err != nil {
-			return fmt.Errorf("write train movements: %w", err)
+
+		// Store structured move data for colored summary rendering
+		s.allTurnMoves = append(s.allTurnMoves, moves)
+
+		if s.visualize && viz != nil {
+			viz.RenderFrame(s.turnCount, occupiedMap, moves)
+		} else {
+			if _, err := fmt.Fprintln(s.output, formatMoves(moves)); err != nil {
+				return fmt.Errorf("write train movements: %w", err)
+			}
 		}
 	}
+
+	// Render the final summary screen in full color
+	if s.visualize && viz != nil {
+		viz.RenderSummary(s.allTurnMoves)
+	}
+
 	return nil
 }
 
-func (s *simulation) runTurn() ([]trainMove, error) {
+func (s *simulation) runTurn() ([]trainMove, map[string]int, error) {
 	state := &turnState{
 		occupied:   make(map[string]bool),
 		usedTracks: make(map[track]bool),
 	}
+	occupiedTrains := make(map[string]int)
 
-	s.moveActiveTrains(state)
-	s.launchWaitingTrains(state)
+	s.moveActiveTrains(state, occupiedTrains)
+	s.launchWaitingTrains(state, occupiedTrains)
 	s.active = state.nextActive
 
 	if len(state.moves) == 0 {
-		return nil, fmt.Errorf("train movement deadlock")
+		return nil, nil, fmt.Errorf("train movement deadlock")
 	}
 
 	sort.Slice(state.moves, func(i, j int) bool {
 		return state.moves[i].trainID < state.moves[j].trainID
 	})
-	return state.moves, nil
+	return state.moves, occupiedTrains, nil
 }
 
-func (s *simulation) moveActiveTrains(state *turnState) {
+func (s *simulation) moveActiveTrains(state *turnState, occupiedTrains map[string]int) {
 	for _, train := range s.active {
 		current := train.path[train.pathIndex]
 		next := train.path[train.pathIndex+1]
 
 		if !s.canMove(state, current, next) {
 			state.occupied[current] = true
+			occupiedTrains[current] = train.id
 			state.nextActive = append(state.nextActive, train)
 			continue
 		}
@@ -133,11 +151,12 @@ func (s *simulation) moveActiveTrains(state *turnState) {
 		}
 
 		state.occupied[next] = true
+		occupiedTrains[next] = train.id
 		state.nextActive = append(state.nextActive, train)
 	}
 }
 
-func (s *simulation) launchWaitingTrains(state *turnState) {
+func (s *simulation) launchWaitingTrains(state *turnState, occupiedTrains map[string]int) {
 	for pathIndex, path := range s.paths {
 		if len(s.waiting[pathIndex]) == 0 {
 			continue
@@ -159,6 +178,7 @@ func (s *simulation) launchWaitingTrains(state *turnState) {
 		}
 
 		state.occupied[next] = true
+		occupiedTrains[next] = trainID
 		state.nextActive = append(state.nextActive, activeTrain{
 			id:        trainID,
 			path:      path,
