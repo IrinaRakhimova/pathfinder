@@ -15,6 +15,7 @@ type Input struct {
 	StartStation   string
 	EndStation     string
 	NumTrains      int
+	Visualize      bool // Flag for bonus interactive color grid
 }
 
 func parseCommandLine() (*Input, error) {
@@ -22,26 +23,39 @@ func parseCommandLine() (*Input, error) {
 }
 
 func parseArgs(args []string) (*Input, error) {
-	if len(args) != 4 {
-		return nil, fmt.Errorf("expected 4 arguments\nUsage: go run . [path to file containing network map] [start station] [end station] [number of trains]")
+	visualize := false
+	filteredArgs := make([]string, 0, len(args))
+
+	// Extract visualize flag if present
+	for _, arg := range args {
+		if arg == "-v" || arg == "--visualize" {
+			visualize = true
+		} else {
+			filteredArgs = append(filteredArgs, arg)
+		}
 	}
 
-	numTrains, err := strconv.Atoi(args[3])
+	if len(filteredArgs) != 4 {
+		return nil, fmt.Errorf("expected 4 arguments\nUsage: go run . [-v] [map file] [start] [end] [number of trains]")
+	}
+
+	numTrains, err := strconv.Atoi(filteredArgs[3])
 	if err != nil {
 		return nil, fmt.Errorf("invalid number of trains")
 	}
 	if numTrains <= 0 {
-		return nil, fmt.Errorf("number of trains must be positive")
+		return nil, fmt.Errorf("negative number of trains? Are we drunk? What do you think about a -2000€ raise in your salary? Sounds bad right? So get a grip fool!")
 	}
 	if numTrains > maxTrains {
-		return nil, fmt.Errorf("number of trains exceeds maximum allowed simulation limit")
+		return nil, fmt.Errorf("You're using more trains than your allowed to, tell your people they will have to wait")
 	}
 
 	return &Input{
-		NetworkMapPath: args[0],
-		StartStation:   args[1],
-		EndStation:     args[2],
+		NetworkMapPath: filteredArgs[0],
+		StartStation:   filteredArgs[1],
+		EndStation:     filteredArgs[2],
 		NumTrains:      numTrains,
+		Visualize:      visualize,
 	}, nil
 }
 

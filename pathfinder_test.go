@@ -32,7 +32,8 @@ func TestJungleRoutes(t *testing.T) {
 	}
 
 	var output bytes.Buffer
-	if err := simulateAndPrint(paths, 10, "jungle", "desert", &output); err != nil {
+	// FIX: Pass 'graph' and 'false' as arguments 5 and 6
+	if err := simulateAndPrint(paths, 10, "jungle", "desert", graph, false, &output); err != nil {
 		t.Fatalf("simulate: %v", err)
 	}
 	if turns := len(strings.Split(strings.TrimSpace(output.String()), "\n")); turns != 8 {
